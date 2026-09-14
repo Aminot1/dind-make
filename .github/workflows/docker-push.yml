@@ -1,35 +1,112 @@
+# Publishes aminmukh/dind-make-git.
+#
+# The `deploy` tag produced here is the default `image:` for every ci-templates
+# consumer pipeline, and they pull it on essentially every job. There is no
+# staging tag, so a push to `deploy` is a release to all of them at once.
+#
+# Two guards follow from that:
+#   1. Only `deploy` publishes. Previously the branch filter was commented out,
+#      so ANY branch push published a tag named after the branch -- which also
+#      meant a conventionally-named branch (chore/pin-toolchain) failed the job
+#      outright, since Docker tags cannot contain "/".
+#   2. Nothing is pushed until the built image passes a smoke test. The image
+#      that gets pushed is the exact one that was tested -- it is built once
+#      with `load: true` and then tagged, not rebuilt for the push.
+
 name: Docker Build & Push
 
 on:
   push:
-    # branches:
-    #   - *   # or your deployment branch
+    branches: [deploy]
+  pull_request:
+  workflow_dispatch:
 
 env:
   DOCKERHUB_IMAGE: aminmukh/dind-make-git
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   docker:
     runs-on: ubuntu-latest
 
     steps:
-      # Checkout repo
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Log in to Docker Hub
+      # Built locally rather than pushed straight out, so the smoke test below
+      # runs against the real artifact before anyone can pull it.
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: dind-make:candidate
+
+      # The expected versions are read out of the Dockerfile's ARG defaults
+      # rather than repeated here -- otherwise bumping a version means editing
+      # two files, and the one you forget is this one, which silently stops
+      # checking anything.
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+
+          want_kubectl=$(grep -oP '^ARG KUBECTL_VERSION=\K.*' Dockerfile)
+          want_helm=$(grep -oP '^ARG HELM_VERSION=\K.*' Dockerfile)
+          echo "expecting kubectl=$want_kubectl helm=$want_helm"
+
+          run() { docker run --rm --entrypoint "" dind-make:candidate "$@"; }
+
+          # Every binary a consumer job actually invokes. update-ca-certificates
+          # is not optional: $PRIVATE_CERT_BASH returns 1 without it, which fails
+          # the job rather than degrading quietly.
+          for bin in bash make git docker kubectl helm curl openssl update-ca-certificates; do
+            run sh -c "command -v $bin >/dev/null" || { echo "MISSING: $bin"; exit 1; }
+            echo "ok: $bin"
+          done
+
+          run kubectl version --client | grep -q "$want_kubectl" \
+            || { echo "kubectl is not $want_kubectl:"; run kubectl version --client; exit 1; }
+          echo "ok: kubectl $want_kubectl"
+
+          run helm version --short | grep -q "$want_helm" \
+            || { echo "helm is not $want_helm:"; run helm version --short; exit 1; }
+          echo "ok: helm $want_helm"
+
+          # The CA script hard-requires bash and refuses POSIX mode. Proving bash
+          # is a real bash -- not a busybox shim on the PATH -- is cheap insurance.
+          run bash -c '[ -n "$BASH_VERSION" ]' \
+            || { echo "bash present but BASH_VERSION unset"; exit 1; }
+          echo "ok: bash is a real bash"
+
+      # Login happens only when we are actually going to push, so PR builds from
+      # forks do not need the secrets to succeed.
       - name: Log in to Docker Hub
+        if: github.event_name == 'push' && github.ref_name == 'deploy'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Build and push image
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.DOCKERHUB_IMAGE }}:${{ github.sha }}
-            ${{ env.DOCKERHUB_IMAGE }}:${{ github.ref_name }}
+      # Tag-and-push the tested image rather than re-running the build, so the
+      # published digest is provably the one the smoke test passed.
+      #
+      # The :${{ github.sha }} tag is immutable and is what makes a digest pin
+      # possible downstream -- consumers can move off the floating :deploy tag
+      # by referencing aminmukh/dind-make-git@sha256:... instead.
+      - name: Push
+        if: github.event_name == 'push' && github.ref_name == 'deploy'
+        run: |
+          set -euo pipefail
+          for tag in "${{ github.sha }}" "${{ github.ref_name }}"; do
+            docker tag dind-make:candidate "$DOCKERHUB_IMAGE:$tag"
+            docker push "$DOCKERHUB_IMAGE:$tag"
+          done
+          echo "published digest:"
+          docker inspect --format '{{ index .RepoDigests 0 }}' "$DOCKERHUB_IMAGE:${{ github.ref_name }}"
