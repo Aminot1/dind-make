@@ -1,11 +1,11 @@
-# Base image for the ci-templates GitLab CI library.
+# Base image for a shared GitLab CI template library.
 #
 # EVERYTHING HERE IS PINNED ON PURPOSE. This image is published as
-# aminmukh/dind-make-git:deploy, which is the default `image:` for both CI
-# strategies (strategies/{auto-ci,manifests-cd}/main.yml) and is pulled by all
-# 17 consumer pipelines on essentially every job. There is no staging tag, so
-# merging to the `deploy` branch IS the release -- an unpinned input means a
-# README typo can reship a different toolchain to every consumer at once.
+# aminmukh/dind-make-git:deploy and is the default `image:` for every pipeline
+# consuming that library -- pulled on essentially every job. There is no
+# staging tag, so merging to the `deploy` branch IS the release: an unpinned
+# input means a README typo can reship a different toolchain to every consumer
+# at once.
 #
 # To bump a version: edit the ARG, open a PR, let the smoke test run. See README.
 
@@ -22,11 +22,11 @@ LABEL org.opencontainers.image.source="https://github.com/Aminot1/dind-make"
 LABEL org.opencontainers.image.description="docker + make + git + helm + kubectl, for GitLab CI"
 
 # ca-certificates is listed explicitly even though the base pulls it in
-# transitively today. It is a hard requirement, not a nicety: the corporate CA
-# script ($PRIVATE_CERT_BASH) refuses to run without bash, and returns 1 -- which
-# FAILS the job -- if `update-ca-certificates` is missing. A future base image
-# dropping either would break every .trust-ca job simultaneously, so both are
-# named here where that is visible.
+# transitively today. It is a hard requirement, not a nicety: the CA-trust
+# bootstrap these pipelines run refuses to work without bash, and returns 1 --
+# which FAILS the job rather than warning -- when `update-ca-certificates` is
+# missing. A future base image dropping either would break every job that
+# installs a private CA, so both are named here where that is visible.
 #
 # No `apk update`: redundant with --no-cache, and it leaves the index in the layer.
 #
@@ -49,8 +49,9 @@ RUN apk add --no-cache \
 # kubectl never drifted -- the build was reproducible by accident, and would
 # have broken outright when the bucket is decommissioned.
 #
-# v1.33.13 matches the cluster's API server (1.33) exactly. The previous v1.31.0
-# was two minors behind, outside Kubernetes' supported +/-1 skew window.
+# v1.33.13 matches the target cluster's API server exactly. The previous
+# v1.31.0 was two minors behind it, outside Kubernetes' supported +/-1 skew
+# window.
 #
 # The checksum is verified before install so a truncated or substituted download
 # fails the build here, rather than surfacing as a strange kubectl error inside

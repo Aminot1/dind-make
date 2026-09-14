@@ -1,8 +1,8 @@
 # Publishes aminmukh/dind-make-git.
 #
-# The `deploy` tag produced here is the default `image:` for every ci-templates
-# consumer pipeline, and they pull it on essentially every job. There is no
-# staging tag, so a push to `deploy` is a release to all of them at once.
+# The `deploy` tag produced here is the default `image:` for every pipeline
+# consuming the CI template library, pulled on essentially every job. There is
+# no staging tag, so a push to `deploy` is a release to all of them at once.
 #
 # Two guards follow from that:
 #   1. Only `deploy` publishes. Previously the branch filter was commented out,
@@ -64,8 +64,8 @@ jobs:
           run() { docker run --rm --entrypoint "" dind-make:candidate "$@"; }
 
           # Every binary a consumer job actually invokes. update-ca-certificates
-          # is not optional: $PRIVATE_CERT_BASH returns 1 without it, which fails
-          # the job rather than degrading quietly.
+          # is not optional: the CA-trust bootstrap returns 1 without it, which
+          # fails the job rather than degrading quietly.
           for bin in bash make git docker kubectl helm curl openssl update-ca-certificates; do
             run sh -c "command -v $bin >/dev/null" || { echo "MISSING: $bin"; exit 1; }
             echo "ok: $bin"
