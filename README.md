@@ -18,15 +18,15 @@ passed the smoke test.
 
 | Tool | Version | Pinned by |
 |---|---|---|
-| docker | 28.4.0 | `FROM` tag **and** digest |
+| docker | 29.8.0 | `FROM` tag **and** digest |
 | kubectl | v1.33.13 | `ARG KUBECTL_VERSION` |
 | helm | v3.19.0 | `ARG HELM_VERSION` |
-| alpine | 3.22.x | inherited from the `docker` base |
+| alpine | 3.24.x | inherited from the `docker` base |
 | git, make, curl, openssl, bash, ca-certificates | whatever the pinned Alpine branch has | not pinned — see below |
 
 **Alpine package versions are deliberately unpinned.** Alpine repositories do not retain old
 package versions, so `apk add pkg=1.2.3` starts failing as soon as the repo moves on. Pinning
-the base image fixes the Alpine branch (3.22); packages still float within it. If you need a
+the base image fixes the Alpine branch (3.24); packages still float within it. If you need a
 specific one frozen, pin the base image to an older digest rather than pinning the package.
 
 **`bash` and `ca-certificates` are load-bearing.** The CA-trust bootstrap these pipelines run

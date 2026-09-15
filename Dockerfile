@@ -10,10 +10,18 @@
 # To bump a version: edit the ARG, open a PR, let the smoke test run. See README.
 
 # Pinned by tag AND digest. The tag is for humans; the digest is what actually
-# binds. 28.4.0 is the version the live image has shipped since 2025-09-29 --
-# this pin reproduces it rather than changing it. (The old `docker:28` floated:
-# a rebuild would have silently moved to whatever 28.x was current.)
-FROM docker:28.4.0@sha256:2ceb471176ad51e37145d43ce7cbf0fa5d644a2b185bd537f0ef695fb3a37497
+# binds. (The old `docker:28` floated: a rebuild would have silently moved to
+# whatever 28.x was current.)
+#
+# 29.8.0 rather than the 28.4.0 the live image shipped: the CI templates run
+# their docker:build job on docker:29.8.0-cli for a buildx/BuildKit skew fix,
+# and keeping the default job image on the same docker CLI means one version to
+# reason about instead of two. Verified against the runner's podman 5.8.2 --
+# CLI 29.8.0 negotiates to API 1.44 exactly as 28.4.0 did.
+#
+# This also moves the Alpine base 3.22 -> 3.24, so every apk package below moves
+# with it (see the unpinned-packages note further down).
+FROM docker:29.8.0@sha256:5efed980cba3fc126cf54e21a5a6ff8849d05b6e0623d6e7612f48e9cd6cd17e
 
 ARG KUBECTL_VERSION=v1.33.13
 ARG HELM_VERSION=v3.19.0
@@ -32,7 +40,7 @@ LABEL org.opencontainers.image.description="docker + make + git + helm + kubectl
 #
 # Package VERSIONS are deliberately not pinned. Alpine repos do not retain old
 # package versions, so `apk add pkg=1.2.3` breaks on rebuild once the repo moves
-# on. Pinning the base image fixes the repo branch (3.22); packages still float
+# on. Pinning the base image fixes the repo branch (3.24); packages still float
 # within it. That is the tradeoff -- see README.
 RUN apk add --no-cache \
       bash \
