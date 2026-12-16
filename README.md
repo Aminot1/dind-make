@@ -21,6 +21,7 @@ passed the smoke test.
 | docker | 29.8.0 | `FROM` tag **and** digest |
 | kubectl | v1.33.13 | `ARG KUBECTL_VERSION` |
 | helm | v3.19.0 | `ARG HELM_VERSION` |
+| yq | 4.48.2 | `ARG YQ_VERSION` **and** the digest on the `yq` stage (`FROM mikefarah/yq:...@sha256:...`) |
 | alpine | 3.24.x | inherited from the `docker` base |
 | git, make, curl, openssl, bash, ca-certificates | whatever the pinned Alpine branch has | not pinned — see below |
 

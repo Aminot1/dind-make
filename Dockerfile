@@ -9,6 +9,13 @@
 #
 # To bump a version: edit the ARG, open a PR, let the smoke test run. See README.
 
+# yq: copied from the official image, pinned by tag AND digest (an index digest, so it resolves per platform).
+# The deploy jobs edit values.yaml with it; without it they have to `docker run mikefarah/yq`, which needs the
+# Docker socket and a build dir at the same path on the host. Bump the tag and the digest together; the smoke
+# test fails if `yq --version` disagrees with YQ_VERSION.
+ARG YQ_VERSION=4.48.2
+FROM mikefarah/yq:${YQ_VERSION}@sha256:f7fe014cd27b255ee16416999a7cb7eb29dd30f6f61a331ee3e09febf80ee1de AS yq
+
 # Pinned by tag AND digest. The tag is for humans; the digest is what actually
 # binds. (The old `docker:28` floated: a rebuild would have silently moved to
 # whatever 28.x was current.)
@@ -23,6 +30,7 @@
 # with it (see the unpinned-packages note further down).
 FROM docker:29.8.0@sha256:5efed980cba3fc126cf54e21a5a6ff8849d05b6e0623d6e7612f48e9cd6cd17e
 
+ARG YQ_VERSION
 ARG KUBECTL_VERSION=v1.33.13
 ARG HELM_VERSION=v3.19.0
 
@@ -88,7 +96,10 @@ RUN set -eux; \
 # Fail the build, not a consumer pipeline, if a download silently returned the
 # wrong thing. The CI smoke test repeats these on the built image; keeping them
 # here means `docker build` alone is enough to catch it locally.
+COPY --from=yq /usr/bin/yq /usr/local/bin/yq
+
 RUN set -eux; \
     kubectl version --client | grep -q "${KUBECTL_VERSION}"; \
     helm version --short | grep -q "${HELM_VERSION}"; \
+    yq --version | grep -q "${YQ_VERSION}"; \
     command -v bash make git docker update-ca-certificates >/dev/null
