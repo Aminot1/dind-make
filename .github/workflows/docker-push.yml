@@ -59,14 +59,15 @@ jobs:
 
           want_kubectl=$(grep -oP '^ARG KUBECTL_VERSION=\K.*' Dockerfile)
           want_helm=$(grep -oP '^ARG HELM_VERSION=\K.*' Dockerfile)
-          echo "expecting kubectl=$want_kubectl helm=$want_helm"
+          want_yq=$(grep -oP '^ARG YQ_VERSION=\K.*' Dockerfile)
+          echo "expecting kubectl=$want_kubectl helm=$want_helm yq=$want_yq"
 
           run() { docker run --rm --entrypoint "" dind-make:candidate "$@"; }
 
           # Every binary a consumer job actually invokes. update-ca-certificates
           # is not optional: the CA-trust bootstrap returns 1 without it, which
           # fails the job rather than degrading quietly.
-          for bin in bash make git docker kubectl helm curl openssl update-ca-certificates; do
+          for bin in bash make git docker kubectl helm yq curl openssl update-ca-certificates; do
             run sh -c "command -v $bin >/dev/null" || { echo "MISSING: $bin"; exit 1; }
             echo "ok: $bin"
           done
@@ -78,6 +79,10 @@ jobs:
           run helm version --short | grep -q "$want_helm" \
             || { echo "helm is not $want_helm:"; run helm version --short; exit 1; }
           echo "ok: helm $want_helm"
+
+          run yq --version | grep -q "$want_yq" \
+            || { echo "yq is not $want_yq:"; run yq --version; exit 1; }
+          echo "ok: yq $want_yq"
 
           # The CA script hard-requires bash and refuses POSIX mode. Proving bash
           # is a real bash -- not a busybox shim on the PATH -- is cheap insurance.
